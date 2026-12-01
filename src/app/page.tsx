@@ -115,7 +115,7 @@ export default function HomePage() {
   const [dbRelatos, setDbRelatos] = useState<Relato[]>([]);
 
   // Form states
-  const [relatoForm, setRelatoForm] = useState({ bairro: '', tipo: 'Rua alagada', descricao: '', foto: '' as string | null, preview: '' as string | null });
+  const [relatoForm, setRelatoForm] = useState({ bairro: '', tipo: 'Rua alagada', descricao: '' });
   const [avisoForm, setAvisoForm] = useState({ nivel: 'amarelo' as 'verde' | 'amarelo' | 'vermelho', bairro: '', descricao: '' });
   const [avisoMsg, setAvisoMsg] = useState<{ text: string; kind?: 'err' | 'ok' }>({ text: '' });
   const [relatoMsg, setRelatoMsg] = useState<{ text: string; kind?: 'err' | 'ok' }>({ text: '' });
@@ -280,7 +280,6 @@ export default function HomePage() {
       bairro: relatoForm.bairro,
       tipo: relatoForm.tipo,
       descricao: relatoForm.descricao.trim(),
-      ...(relatoForm.foto ? { foto: relatoForm.foto } : {}),
     };
 
     try {
@@ -292,7 +291,7 @@ export default function HomePage() {
       if (res.ok) {
         const saved = await res.json();
         setDbRelatos(prev => [saved, ...prev].slice(0, 500));
-        setRelatoForm({ bairro: '', tipo: 'Rua alagada', descricao: '', foto: null, preview: null });
+        setRelatoForm({ bairro: '', tipo: 'Rua alagada', descricao: '' });
         setRelatoMsg({ text: 'Relato enviado. Obrigado por avisar.', kind: 'ok' });
       } else throw new Error((await res.json()).error || 'Falha ao enviar');
     } catch (err) {
@@ -371,17 +370,6 @@ export default function HomePage() {
     sessionStorage.removeItem('alerta-admin-token');
     setIsAdmin(false);
     setAdminToken('');
-  }
-
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      setRelatoForm(prev => ({ ...prev, foto: result, preview: result }));
-    };
-    reader.readAsDataURL(file);
   }
 
   return (
@@ -539,11 +527,6 @@ export default function HomePage() {
               <label htmlFor="r-desc">Descrição</label>
               <textarea id="r-desc" maxLength={400} placeholder="Ex.: Água na altura do meio-fio na rua principal, trânsito parado." value={relatoForm.descricao} onChange={e => setRelatoForm(prev => ({ ...prev, descricao: e.target.value }))} />
             </div>
-            <div className="field">
-              <label htmlFor="r-foto">Foto (opcional)</label>
-              <input id="r-foto" type="file" accept="image/*" onChange={handleFileChange} />
-              {relatoForm.preview && <img id="r-prev" className="preview" src={relatoForm.preview} alt="Prévia da foto escolhida" />}
-            </div>
             <button className="btn" type="submit" id="r-btn">Enviar relato</button>
             <p className={`msg ${relatoMsg.kind || ''}`} id="r-msg" role="status">{relatoMsg.text}</p>
           </form>
@@ -570,7 +553,6 @@ export default function HomePage() {
                     {r.local && <span className="local-tag">salvo só neste aparelho</span>}
                   </div>
                   <p>{r.descricao}</p>
-                  {r.foto && r.foto.startsWith('data:image/') && <img src={r.foto} alt="Foto enviada pelo morador" />}
                 </li>
               ))}
             {!dbRelatos.length && !localRelatos.length && (

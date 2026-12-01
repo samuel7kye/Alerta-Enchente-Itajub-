@@ -22,7 +22,6 @@ export interface Relato {
   bairro: string;
   tipo: string;
   descricao: string;
-  foto?: string;
 }
 
 export interface WeatherData {

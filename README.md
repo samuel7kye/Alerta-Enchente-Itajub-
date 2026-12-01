@@ -1,17 +1,21 @@
 # Alerta Enchentes Itajubá
 
-Sistema comunitário de monitoramento e alertas de risco de enchentes em Itajubá/MG. Projeto desenvolvido para a disciplina de **Gerência de Software** / **Engenharia de Software** — protótipo universitário (Projeto "Bota pra Fazer").
+Painel comunitário para acompanhar leituras de chuva, níveis dos rios quando disponíveis, avisos e relatos de moradores em Itajubá (MG).
 
-> ⚠️ **Aviso importante**: Este é um protótipo acadêmico. **Não substitui** os comunicados oficiais da Defesa Civil. Em situação de emergência, ligue **199**.
+🏆 **Primeiro lugar no Bota Pra Fazer da UNIFEI.** Leticia Silva de Andrade submeteu o projeto à competição da Universidade Federal de Itajubá. A equipe recebeu o troféu de primeiro lugar.
+
+[Acessar o painel](https://alerta-enchente-itajub.vercel.app/)
+
+> Protótipo acadêmico. Acompanhe os comunicados oficiais da Defesa Civil. Em situação de emergência, ligue **199**.
 
 ---
 
 ## 📋 Funcionalidades
 
-- **Painel de situação em tempo real** — Faixa superior colorida (verde/amarelo/vermelho) indicando o pior status entre os pontos monitorados
+- **Consulta pública** — Atalhos para os pontos de risco, os avisos e os contatos de emergência
 - **Leituras nos pontos de risco** — O painel consulta a cada minuto e exibe medições com menos de duas horas. O potencial de alagamento pela chuva em uma hora aparece em verde abaixo de 20 mm, em amarelo de 20 a menos de 30 mm e em vermelho a partir de 30 mm. Na falta de medição, o painel identifica a estimativa horária municipal do Open-Meteo quando disponível.
-- **Avisos oficiais (área administrativa)** — Publicação de alertas por nível (verde/amarelo/vermelho) com atualização automática do status do ponto
-- **Relatos da comunidade** — Moradores enviam relatos com bairro, tipo (rua alagada, rio subindo, bueiro entupido, etc.), descrição e foto opcional
+- **Avisos recentes** — Exibe os avisos dos últimos sete dias. A equipe pode publicar avisos e atualizar o status dos pontos pela API administrativa.
+- **Relatos da comunidade** — Moradores enviam o bairro, o tipo da ocorrência e uma descrição em texto.
 - **Meteorologia automatizada** — Integração com **Open-Meteo** (chuva atual, previsão 6h, probabilidade) com cache de 10 min
 - **Modo offline** — Relatos ficam salvos no `localStorage` se o servidor estiver indisponível
 - **Dark mode automático** — Baseado na preferência do sistema
@@ -28,7 +32,7 @@ Sistema comunitário de monitoramento e alertas de risco de enchentes em Itajub�
 | **Estilos** | CSS customizado (CSS Variables) + TailwindCSS 3 |
 | **Backend/API** | Next.js Route Handlers (API Routes) |
 | **Persistência** | PostgreSQL (Neon) com Prisma |
-| **Meteorologia** | Open-Meteo API (gratuita, sem chave) |
+| **Fontes de dados** | Cemaden, ANA, INMET e Open-Meteo |
 | **Fontes** | Archivo (display), Source Sans 3 (corpo), IBM Plex Mono (monoespaçada) |
 
 ---
@@ -49,11 +53,13 @@ Para usar outra porta ou habilitar os endpoints administrativos, defina `APP_POR
 
 ### Sem Docker
 
-### Pré-requisitos
+#### Pré-requisitos
+
 - Node.js 18+ (testado com 20.x)
 - npm 9+
+- Banco PostgreSQL
 
-### Instalação
+#### Instalação
 
 ```bash
 # Clone o repositório
@@ -63,7 +69,9 @@ cd "Site Alerta Enchente"
 # Instale dependências
 npm install
 
-# Crie .env na raiz e configure DATABASE_URL conforme a seção abaixo
+# Crie .env na raiz e aponte DATABASE_URL para o banco de desenvolvimento
+npx prisma db push
+npx prisma db seed
 
 # Rode em desenvolvimento
 npm run dev
@@ -91,6 +99,9 @@ DATABASE_URL=postgresql://usuario:senha@host/banco?sslmode=require
 # Token para acesso à área administrativa (painel de alertas)
 # Gere uma string aleatória segura: openssl rand -hex 32
 ADMIN_TOKEN=seu-token-seguro-aqui
+
+# Token para executar a sincronização agendada
+CRON_SECRET=seu-segredo-do-cron-aqui
 ```
 
 > **Nota**: Sem `ADMIN_TOKEN`, a área administrativa fica desabilitada (segurança).
@@ -110,6 +121,7 @@ site-alerta-enchente/
 │   │   │   ├── health/     # Health check
 │   │   │   ├── status/     # Pontos, alertas, relatos
 │   │   │   ├── weather/    # Dados meteorológicos (Open-Meteo)
+│   │   │   ├── cron/       # Sincronização e histórico de execução
 │   │   │   ├── relatos/    # POST relatos da comunidade
 │   │   │   ├── alertas/    # POST alertas (admin)
 │   │   │   ├── admin/
@@ -120,6 +132,8 @@ site-alerta-enchente/
 │   │   └── page.tsx        # Dashboard principal (Client Component)
 │   ├── lib/
 │   │   ├── prisma.ts       # Cliente PostgreSQL
+│   │   ├── station-sync.ts # Coleta e gravação de leituras
+│   │   ├── station-readings.ts # Seleção de leituras recentes para o painel
 │   │   └── weather.ts      # Cache + fetch Open-Meteo
 │   └── types/
 │       └── index.ts        # Tipos TypeScript (Ponto, Alerta, Relato, Weather)
@@ -128,6 +142,8 @@ site-alerta-enchente/
 ├── tailwind.config.js
 ├── postcss.config.js
 ├── next.config.js
+├── Dockerfile
+├── compose.yaml
 ├── vercel.json             # Config deploy Vercel
 └── .gitignore
 ```
@@ -139,12 +155,14 @@ site-alerta-enchente/
 | Método | Rota | Descrição | Auth |
 |--------|------|-----------|------|
 | `GET` | `/api/health` | Health check | — |
-| `GET` | `/api/status` | Lista pontos, alertas, relatos e últimas leituras por ID do ponto (`leiturasPorPonto`) | — |
+| `GET` | `/api/status` | Lista pontos, avisos dos últimos sete dias, relatos e leituras recentes por ponto (`leiturasPorPonto`) | — |
 | `GET` | `/api/weather` | Dados meteorológicos (cache 10min) | — |
 | `POST` | `/api/relatos` | Enviar relato da comunidade | — |
-| `POST` | `/api/alertas` | Publicar alerta oficial | Bearer `ADMIN_TOKEN` |
+| `POST` | `/api/alertas` | Publicar aviso da equipe | Bearer `ADMIN_TOKEN` |
 | `POST` | `/api/admin/session` | Validar token admin | Body `{token}` |
 | `PATCH` | `/api/pontos/:id` | Atualizar status do ponto | Bearer `ADMIN_TOKEN` |
+| `GET`, `POST` | `/api/cron/sync` | Sincronizar as fontes externas | Bearer `CRON_SECRET` |
+| `GET` | `/api/cron/status` | Consultar o histórico de sincronização | — |
 
 ### Coleta das estações
 
@@ -161,8 +179,7 @@ await fetch('/api/relatos', {
   body: JSON.stringify({
     bairro: 'Varginha',
     tipo: 'Rua alagada',
-    descricao: 'Água na altura do meio-fio na rua principal',
-    foto: 'data:image/jpeg;base64,...' // opcional
+    descricao: 'Água na altura do meio-fio na rua principal'
   })
 });
 ```
@@ -213,17 +230,11 @@ Níveis são aplicados via atributo `data-s="normal|atencao|vermelho"` nos conta
 
 ---
 
-## 🧪 Testando a área administrativa
+## 🧪 Testando a API administrativa
 
-1. Defina `ADMIN_TOKEN` no `.env.local` (ex: `ADMIN_TOKEN=minha-senha-secreta`)
-2. Reinicie o servidor: `npm run dev`
-3. Clique em **"Acesso da equipe"** (rodapé da seção "Avisos recentes")
-4. Insira o token e clique em **Entrar**
-5. O painel "Publicar aviso" aparecerá — você pode:
-   - Selecionar nível (amarelo/vermelho/verde)
-   - Escolher bairro
-   - Escrever mensagem
-   - Publicar → atualiza automaticamente o status do ponto e a faixa superior
+1. Defina `ADMIN_TOKEN` no `.env` e reinicie o servidor local.
+2. Use o exemplo de publicação de aviso acima com esse token.
+3. Consulte `/api/status` para verificar o aviso e o status do ponto associado ao bairro.
 
 ---
 
@@ -231,12 +242,15 @@ Níveis são aplicados via atributo `data-s="normal|atencao|vermelho"` nos conta
 
 - **Open-Meteo** — API meteorológica gratuita: https://open-meteo.com/
 - **Google Fonts** — Archivo, Source Sans 3, IBM Plex Mono
-- **Projeto "Bota pra Fazer"** — Iniciativa acadêmica Itajubá/MG
+- [Bota Pra Fazer — competição de empreendedorismo social da UNIFEI](https://unifei.edu.br/inscricoes-para-o-bota-pra-fazer-2023-na-unifei-podem-ser-feitas-ate-22-de-setembro/)
 - **Defesa Civil de Itajubá** — Referência para contatos e procedimentos oficiais
 
 ---
 
 ## 👥 Autores
+
+- **Samuel Silva de Andrade**
+- **Leticia Silva de Andrade** — aluna de Administração na UNIFEI.
 
 - [Repositório no GitHub](https://github.com/samuel7kye/Alerta-Enchente-Itajub-/)
 

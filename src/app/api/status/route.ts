@@ -15,7 +15,11 @@ export async function GET() {
       orderBy: { ts: 'desc' },
       take: 30,
     }),
-    prisma.relato.findMany({ orderBy: { ts: 'desc' }, take: 30 }),
+    prisma.relato.findMany({
+      orderBy: { ts: 'desc' },
+      take: 30,
+      select: { id: true, bairro: true, tipo: true, descricao: true, ts: true },
+    }),
     sincronizarEstacoes(true).catch(error => console.error('[ESTAÇÕES] Falha ao gravar coletas:', error)),
   ]);
 
