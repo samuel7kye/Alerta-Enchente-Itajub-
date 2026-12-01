@@ -9,7 +9,7 @@ Sistema comunitário de monitoramento e alertas de risco de enchentes em Itajub�
 ## 📋 Funcionalidades
 
 - **Painel de situação em tempo real** — Faixa superior colorida (verde/amarelo/vermelho) indicando o pior status entre os pontos monitorados
-- **Leituras nos pontos de risco** — O painel consulta a cada minuto e exibe medições com menos de duas horas. O azul do card fica mais intenso conforme o volume de chuva exibido. Se faltar medição, o painel pode usar a estimativa municipal do Open-Meteo, identificada no card.
+- **Leituras nos pontos de risco** — O painel consulta a cada minuto e exibe medições com menos de duas horas. O potencial de alagamento pela chuva em uma hora aparece em verde abaixo de 20 mm, em amarelo de 20 a menos de 30 mm e em vermelho a partir de 30 mm. Na falta de medição, o painel identifica a estimativa horária municipal do Open-Meteo quando disponível.
 - **Avisos oficiais (área administrativa)** — Publicação de alertas por nível (verde/amarelo/vermelho) com atualização automática do status do ponto
 - **Relatos da comunidade** — Moradores enviam relatos com bairro, tipo (rua alagada, rio subindo, bueiro entupido, etc.), descrição e foto opcional
 - **Meteorologia automatizada** — Integração com **Open-Meteo** (chuva atual, previsão 6h, probabilidade) com cache de 10 min

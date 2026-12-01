@@ -93,11 +93,15 @@ body {
   margin: 0;
 }
 
+.page,
+.dashboard {
+  display: grid;
+  gap: 2.5rem;
+}
+
 .page {
   max-width: 1040px;
   margin: 0 auto;
-  display: grid;
-  gap: 2.5rem;
 }
 
 h1,
@@ -160,6 +164,23 @@ h1 {
 .lede {
   max-width: 46ch;
   color: var(--ink-2);
+}
+
+.atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.atalhos a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-weight: 700;
 }
 
 .sos {
@@ -322,15 +343,14 @@ h2.sec {
 .ponto {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-inline-start: 4px solid var(--linha-card, var(--line));
+  border-inline-start: 4px solid var(--c, var(--line));
   border-radius: 6px;
   padding: 1.1rem;
   min-width: 0;
 }
 
-.ponto[data-chuva] {
-  background: color-mix(in srgb, var(--river) var(--chuva-fundo), var(--surface));
-  --linha-card: var(--river);
+.ponto[data-s] {
+  background: var(--ct);
 }
 
 .ponto .body {
@@ -362,8 +382,8 @@ h2.sec {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  background: var(--ct);
-  color: var(--ctf);
+  background: var(--ct, var(--bg));
+  color: var(--ctf, var(--ink-2));
   border-radius: 4px;
   padding: 0.2rem 0.6rem;
   font-weight: 700;
@@ -376,7 +396,7 @@ h2.sec {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
-  background: var(--c);
+  background: var(--c, var(--ink-2));
 }
 
 .stamp {
@@ -405,6 +425,36 @@ h2.sec {
 }
 
 @media (max-width: 760px) {
+  .page,
+  .dashboard {
+    gap: 1.5rem;
+  }
+
+  .top {
+    gap: 1rem;
+  }
+
+  .sos {
+    flex: 1 1 auto;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 0.8rem;
+    padding: 0.8rem 1rem;
+  }
+
+  .sos .kicker {
+    grid-column: 1 / -1;
+  }
+
+  .sos-num {
+    font-size: 2.5rem;
+  }
+
+  .sos .btn {
+    grid-column: 1 / -1;
+    margin-top: 0.1rem;
+  }
+
   .cols {
     grid-template-columns: minmax(0, 1fr);
     gap: 2.5rem;
@@ -564,7 +614,8 @@ input[type="file"] {
   border: 1px solid var(--line);
 }
 
-details.admin {
+details.admin,
+.form-relato {
   border: 1px solid var(--ink-2);
   border-radius: 6px;
   padding: 0.8rem 1rem;
@@ -572,12 +623,14 @@ details.admin {
   background: var(--surface);
 }
 
-details.admin summary {
+details.admin summary,
+.form-relato summary {
   font-weight: 700;
   cursor: pointer;
 }
 
-details.admin form {
+details.admin form,
+.form-relato form {
   margin-top: 0.9rem;
 }
 

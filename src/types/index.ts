@@ -31,6 +31,7 @@ export interface WeatherData {
   observedAt: string;
   fetchedAt: string;
   rainMm: number;
+  rainLastHour?: { rainMm: number; endedAt: string };
   next6hMaxRainMm: number;
   next6hMaxProbability: number;
   status: 'normal' | 'atencao' | 'vermelho';

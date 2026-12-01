@@ -1,7 +1,7 @@
 import { WeatherData } from '@/types';
 import { leituraRecente } from '@/lib/freshness';
 
-const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=-22.4258&longitude=-45.4528&current=precipitation,rain,showers&hourly=precipitation_probability,precipitation&forecast_days=2&timezone=America%2FSao_Paulo&timeformat=unixtime';
+const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=-22.4258&longitude=-45.4528&current=precipitation,rain,showers&hourly=precipitation_probability,precipitation&past_days=1&forecast_days=2&timezone=America%2FSao_Paulo&timeformat=unixtime';
 
 let weatherCache: { expires: number; data: WeatherData | null } = { expires: 0, data: null };
 
@@ -51,6 +51,11 @@ export async function fetchWeather(): Promise<WeatherData> {
       throw new Error('Open-Meteo não retornou uma estimativa recente');
     }
     const hours: number[] = raw.hourly?.time || [];
+    const hourEnd = Math.floor(currentTime / 3600) * 3600;
+    const lastHourRain = raw.hourly?.precipitation?.[hours.indexOf(hourEnd)];
+    const rainLastHour = typeof lastHourRain === 'number' && Number.isFinite(lastHourRain) && lastHourRain >= 0
+      ? { rainMm: lastHourRain, endedAt: new Date(hourEnd * 1000).toISOString() }
+      : undefined;
     const nextHours = hours.map((hour, index) => ({ hour, index }))
       .filter(({ hour }) => hour >= currentTime && hour < currentTime + 21600);
 
@@ -70,6 +75,7 @@ export async function fetchWeather(): Promise<WeatherData> {
       observedAt,
       fetchedAt: new Date().toISOString(),
       rainMm: rain,
+      rainLastHour,
       next6hMaxRainMm: nextRain,
       next6hMaxProbability: probability,
       status,

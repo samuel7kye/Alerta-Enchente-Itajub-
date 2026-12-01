@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import type { CSSProperties } from 'react';
 import type { Ponto, Alerta, Relato, WeatherData, StatusResponse, MedicaoEstacao } from '@/types';
 import { leituraRecente, PRAZO_AVISOS_MS } from '@/lib/freshness';
+import { riscoPorChuva } from '@/lib/rain-risk';
+import BASE_PONTOS from '../../prisma/pontos-monitorados.json';
 
 const TZ = 'America/Sao_Paulo';
 const fmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -41,12 +42,6 @@ const NIVEL = {
   amarelo: { label: 'Alerta amarelo', status: 'atencao' as const },
   vermelho: { label: 'Alerta vermelho', status: 'vermelho' as const },
 } as const;
-
-const BASE_PONTOS = [
-  { id: 'varginha', bairro: 'Varginha', ponto: 'Rio Sapucaí', latitude: -22.44, longitude: -45.45 },
-  { id: 'medicina', bairro: 'Medicina', ponto: 'Ribeirão José Pereira', latitude: -22.42, longitude: -45.45 },
-  { id: 'sao-sebastiao', bairro: 'São Sebastião', ponto: 'Ribeirão Anhumas', latitude: -22.41, longitude: -45.43 },
-];
 
 const TIPO_OPTIONS = [
   'Rua alagada',
@@ -103,12 +98,16 @@ export default function HomePage() {
   const [showAdminLogin, setShowAdminLogin] = useState(false);
 
   // Local relatos (offline fallback)
-  const [localRelatos, setLocalRelatos] = useState<Relato[]>(() => {
+  const [localRelatos, setLocalRelatos] = useState<Relato[]>([]);
+  useEffect(() => {
     try {
       const stored = localStorage.getItem('alerta-enchentes-relatos');
-      return stored ? JSON.parse(stored) : [];
-    } catch { return []; }
-  });
+      if (stored) {
+        const relatos = JSON.parse(stored);
+        if (Array.isArray(relatos)) setLocalRelatos(relatos);
+      }
+    } catch {}
+  }, []);
 
   // DB state from server
   const [dbPontos, setDbPontos] = useState<Record<string, Ponto>>({});
@@ -230,6 +229,8 @@ export default function HomePage() {
   const avisosRecentes = alertasList();
   const statusBanner = pontos.find(p => p.status === 'atencao' || p.status === 'vermelho')?.status;
   const previsao = weather && leituraRecente(weather.observedAt, agora) ? weather : null;
+  const chuvaEstimada = previsao?.rainLastHour;
+  const estimativaRecente = chuvaEstimada && leituraRecente(chuvaEstimada.endedAt, agora) ? chuvaEstimada : null;
 
   function renderBannerContent() {
     const key = statusBanner;
@@ -383,22 +384,13 @@ export default function HomePage() {
     reader.readAsDataURL(file);
   }
 
-  if (loading) {
-    return (
-      <div className="page" style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div role="status" aria-label="Carregando painel" style={{ width: '48px', height: '48px', borderRadius: '50%', border: '4px solid var(--ink)', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
-        <style jsx>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
-  }
-
   return (
     <div className="page">
       <header className="top">
         <div className="id">
           <p className="kicker">Itajubá · MG · Projeto Bota pra Fazer</p>
-          <h1>Alerta<br />Enchentes</h1>
-          <p className="lede">Situação dos pontos de risco da cidade, avisos recentes e relatos de moradores. Consulte antes de sair de casa ou de deixar o carro na rua.</p>
+          <h1>Alerta Enchentes</h1>
+          <p className="lede">Consulte a chuva, o potencial de alagamento e os avisos de Itajubá.</p>
         </div>
         <aside className="sos" aria-label="Emergência">
           <p className="kicker">Emergência</p>
@@ -408,33 +400,41 @@ export default function HomePage() {
         </aside>
       </header>
 
+      <nav className="atalhos" aria-label="Consulta do painel">
+        <a href="#h-pontos">Pontos de risco</a>
+        <a href="#h-avisos">Avisos recentes</a>
+        <a href="#h-contatos">Contatos úteis</a>
+      </nav>
+
+      <main className="dashboard">
       <section id="banner" className="banner" data-s={statusBanner} aria-live="polite" aria-label="Monitoramento">
         {renderBannerContent()}
       </section>
 
       <section aria-labelledby="h-pontos">
         <h2 className="sec" id="h-pontos">Pontos de risco</h2>
-        <p className="sec-note">Quanto maior o volume de chuva exibido, mais intenso o azul do card.</p>
+        <p className="sec-note">Potencial de alagamento pela chuva em 1 h. Verde abaixo de 20 mm, amarelo de 20 a menos de 30 mm e vermelho a partir de 30 mm. O risco local também depende da drenagem e das condições dos rios. Acompanhe os avisos da Defesa Civil.</p>
+        {loading && <p className="sec-note" role="status">Consultando estações…</p>}
         <div id="pontos" className="grid">
           {pontos.map(p => {
             const aviso = p.status === 'atencao' || p.status === 'vermelho' ? STATUS[p.status] : null;
             const leitura = leiturasPorPonto[p.id];
             const chuva = leitura?.chuva && leituraRecente(leitura.chuva.coletadoEm, agora) ? leitura.chuva : undefined;
             const nivel = leitura?.nivel && leituraRecente(leitura.nivel.coletadoEm, agora) ? leitura.nivel : undefined;
-            const volume = chuva?.valor ?? previsao?.rainMm;
-            const cor = volume === undefined ? undefined : { '--chuva-fundo': `${Math.min(30, 6 + volume * 2)}%` } as CSSProperties;
+            const risco = riscoPorChuva(chuva?.valor ?? estimativaRecente?.rainMm);
             return (
-              <article key={p.id} className="ponto" data-chuva={volume === undefined ? undefined : ''} style={cor}>
+              <article key={p.id} className="ponto" data-s={risco.cor}>
                 <div className="body">
-                  <p className="bairro">{p.bairro}</p>
+                  <h3 className="bairro">{p.bairro}</h3>
                   <p className="local">{p.ponto || ''}</p>
+                  {(!loading || risco.cor) && <span className="pill">{risco.rotulo}</span>}
                   {aviso && <span className="pill" data-s={p.status}>Equipe · {aviso.label}</span>}
-                  {chuva ? <Medicao leitura={chuva} rotulo="Chuva medida em 1 h" unidade="mm" /> : previsao ? (
+                  {chuva ? <Medicao leitura={chuva} rotulo="Chuva medida em 1 h" unidade="mm" /> : estimativaRecente ? (
                     <div className="leitura">
-                      <p>Chuva estimada no município <strong>{medida.format(previsao.rainMm)} mm</strong></p>
-                      <p className="stamp">{previsao.provider} · <time dateTime={previsao.observedAt}>{when(previsao.observedAt)}</time></p>
+                      <p>Chuva estimada em 1 h no município <strong>{medida.format(estimativaRecente.rainMm)} mm</strong></p>
+                      <p className="stamp">Open-Meteo · <time dateTime={estimativaRecente.endedAt}>{when(estimativaRecente.endedAt)}</time></p>
                     </div>
-                  ) : (
+                  ) : !loading && (
                     <p className="leitura stamp">Sem dados recentes de chuva.</p>
                   )}
                   {nivel && <Medicao leitura={nivel} rotulo="Nível do rio na estação" unidade="cm" />}
@@ -500,7 +500,7 @@ export default function HomePage() {
                 </li>
               );
             })}
-            {!avisosRecentes.length && <li className="empty">Nenhum aviso nos últimos 7 dias.</li>}
+            {!avisosRecentes.length && !loading && <li className="empty">Nenhum aviso nos últimos 7 dias.</li>}
           </ol>
         </section>
 
@@ -518,10 +518,13 @@ export default function HomePage() {
         <section aria-labelledby="h-reportar">
           <h2 className="sec" id="h-reportar">Avise a vizinhança</h2>
           <p className="sec-note">Viu rua alagada, rio subindo ou bueiro entupido? Conte aqui. Em risco imediato, ligue 199.</p>
+          <details className="form-relato">
+            <summary>Enviar relato</summary>
           <form id="form-relato" onSubmit={handleSubmitRelato}>
             <div className="field">
               <label htmlFor="r-bairro">Bairro</label>
-              <select id="r-bairro" value={relatoForm.bairro} onChange={e => setRelatoForm(prev => ({ ...prev, bairro: e.target.value }))}>
+              <select id="r-bairro" required value={relatoForm.bairro} onChange={e => setRelatoForm(prev => ({ ...prev, bairro: e.target.value }))}>
+                <option value="" disabled>Selecione o bairro</option>
                 {BASE_PONTOS.map(p => <option key={p.id} value={p.bairro}>{p.bairro}</option>)}
                 <option value="Outro bairro">Outro bairro</option>
               </select>
@@ -544,6 +547,7 @@ export default function HomePage() {
             <button className="btn" type="submit" id="r-btn">Enviar relato</button>
             <p className={`msg ${relatoMsg.kind || ''}`} id="r-msg" role="status">{relatoMsg.text}</p>
           </form>
+          </details>
         </section>
 
         <section aria-labelledby="h-relatos">
@@ -575,6 +579,7 @@ export default function HomePage() {
           </ul>
         </section>
       </div>
+      </main>
 
       <footer>
         <p>Projeto Bota pra Fazer · Itajubá/MG. Protótipo universitário que não substitui os comunicados oficiais da Defesa Civil.</p>
