@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import type { CSSProperties } from 'react';
 import type { Ponto, Alerta, Relato, WeatherData, StatusResponse, MedicaoEstacao } from '@/types';
-import { leituraRecente } from '@/lib/freshness';
+import { leituraRecente, PRAZO_AVISOS_MS } from '@/lib/freshness';
 
 const TZ = 'America/Sao_Paulo';
 const fmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -217,25 +217,26 @@ export default function HomePage() {
   }
 
   function alertasList(): Alerta[] {
+    const limite = agora - PRAZO_AVISOS_MS;
     const map = new Map<string, Alerta>();
     Object.entries(dbAlertas).forEach(([id, d]) => map.set(id, { ...(map.get(id) || {}), ...d, id }));
     return Array.from(map.values())
-      .filter(a => NIVEL[a.nivel as keyof typeof NIVEL] && a.descricao)
+      .filter(a => NIVEL[a.nivel as keyof typeof NIVEL] && a.descricao && Date.parse(a.ts) >= limite)
       .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))
       .slice(0, 12);
   }
 
   const pontos = pontosList();
+  const avisosRecentes = alertasList();
   const statusBanner = pontos.find(p => p.status === 'atencao' || p.status === 'vermelho')?.status;
   const previsao = weather && leituraRecente(weather.observedAt, agora) ? weather : null;
 
   function renderBannerContent() {
     const key = statusBanner;
-    const as = alertasList();
     const hot = pontos.filter(p => p.status === key);
     const names = listJoin(hot.map(p => p.bairro));
     const head = key ? `${STATUS[key].label} em ${names}` : 'Monitoramento de Itajubá';
-    const latest = key && as.find(a => hot.some(p => p.bairro === a.bairro) && NIVEL[a.nivel].status === key);
+    const latest = key && avisosRecentes.find(a => hot.some(p => p.bairro === a.bairro) && NIVEL[a.nivel].status === key);
     const detail = latest ? latest.descricao : 'Consulte os avisos e acompanhe os comunicados da Defesa Civil.';
     const ultimaLeitura = Object.values(leiturasPorPonto)
       .flatMap(({ chuva, nivel }) => [chuva, nivel])
@@ -484,7 +485,7 @@ export default function HomePage() {
             </details>
           )}
           <ol id="timeline" className="tl">
-            {alertasList().map(a => {
+            {avisosRecentes.map(a => {
               const nv = NIVEL[a.nivel as keyof typeof NIVEL];
               const msg = `Alerta Enchentes Itajubá · ${when(a.ts)} · ${nv.label} em ${a.bairro}. ${a.descricao} Em emergência, ligue 199.`;
               return (
@@ -499,7 +500,7 @@ export default function HomePage() {
                 </li>
               );
             })}
-            {!alertasList().length && <li className="empty">Nenhum aviso publicado ainda.</li>}
+            {!avisosRecentes.length && <li className="empty">Nenhum aviso nos últimos 7 dias.</li>}
           </ol>
         </section>
 
