@@ -9,7 +9,7 @@ Sistema comunitário de monitoramento e alertas de risco de enchentes em Itajub�
 ## 📋 Funcionalidades
 
 - **Painel de situação em tempo real** — Faixa superior colorida (verde/amarelo/vermelho) indicando o pior status entre os pontos monitorados
-- **Leituras nos pontos de risco** — O painel consulta a cada minuto. Chuva e nível exibem a sua própria estação e data de coleta. Leituras com duas horas ou mais aparecem como desatualizadas.
+- **Leituras nos pontos de risco** — O painel consulta a cada minuto e exibe medições com menos de duas horas. O azul do card fica mais intenso conforme o volume de chuva exibido. Se faltar medição, o painel pode usar a estimativa municipal do Open-Meteo, identificada no card.
 - **Avisos oficiais (área administrativa)** — Publicação de alertas por nível (verde/amarelo/vermelho) com atualização automática do status do ponto
 - **Relatos da comunidade** — Moradores enviam relatos com bairro, tipo (rua alagada, rio subindo, bueiro entupido, etc.), descrição e foto opcional
 - **Meteorologia automatizada** — Integração com **Open-Meteo** (chuva atual, previsão 6h, probabilidade) com cache de 10 min
@@ -103,7 +103,7 @@ ADMIN_TOKEN=seu-token-seguro-aqui
 site-alerta-enchente/
 ├── prisma/
 │   ├── schema.prisma      # Modelos PostgreSQL
-│   └── seed.ts            # Carga inicial
+│   └── init-local.cjs     # Cadastra os pontos de monitoramento
 ├── src/
 │   ├── app/
 │   │   ├── api/            # API Routes (backend)
@@ -149,7 +149,7 @@ site-alerta-enchente/
 ### Coleta das estações
 
 - O Cemaden publica a chuva horária de São Vicente e Estiva. O painel marca como referência as estações usadas para pontos de outros bairros, a até 5 km.
-- A estação ANA Itajubá (61271000) é a referência de nível para os pontos do Rio Sapucaí. Os pontos de outros rios dependem de medição de uma estação associada ao próprio bairro.
+- A estação ANA Itajubá (61271000) é a referência de nível para os pontos do Rio Sapucaí. O nível aparece nesses cards quando a coleta é recente.
 - Com o painel aberto, `/api/status` consulta as fontes com cache de cinco minutos e grava cada amostra nova no PostgreSQL. O cron diário complementa a coleta sem visitas em Production e registra se as fontes retornaram dados recentes. Para testar com o servidor local ligado, use `node scripts/sync-cron.js` com `CRON_SECRET` configurado.
 
 ### Exemplo: Enviar relato (fetch)

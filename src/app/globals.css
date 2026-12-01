@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Layout: painel de defesa civil. Faixa de situação no topo, cartões com régua linimétrica (a régua do rio), avisos em linha do tempo e formulário de moradores. */
+/* Faixa de situação, cartões de monitoramento, avisos e relatos. */
 :root {
   --bg: #edf2f5;
   --surface: #f8fbfc;
@@ -322,9 +322,15 @@ h2.sec {
 .ponto {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--linha-card, var(--line));
   border-radius: 6px;
   padding: 1.1rem;
   min-width: 0;
+}
+
+.ponto[data-chuva] {
+  background: color-mix(in srgb, var(--river) var(--chuva-fundo), var(--surface));
+  --linha-card: var(--river);
 }
 
 .ponto .body {

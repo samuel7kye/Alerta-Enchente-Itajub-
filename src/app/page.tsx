@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import type { CSSProperties } from 'react';
 import type { Ponto, Alerta, Relato, WeatherData, StatusResponse, MedicaoEstacao } from '@/types';
+import { leituraRecente } from '@/lib/freshness';
 
 const TZ = 'America/Sao_Paulo';
 const fmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -23,7 +25,6 @@ function Medicao({ leitura, rotulo, unidade }: { leitura: MedicaoEstacao; rotulo
       <p className="stamp">{leitura.referencia && 'Referência · '}{leitura.estacao} · {leitura.fonte}</p>
       <p className="stamp">
         Coleta em <time dateTime={leitura.coletadoEm}>{when(leitura.coletadoEm)}</time>
-        {leitura.desatualizada && <strong> · Desatualizada</strong>}
       </p>
     </div>
   );
@@ -92,6 +93,7 @@ async function copyText(txt: string): Promise<boolean> {
 export default function HomePage() {
   const [leiturasPorPonto, setLeiturasPorPonto] = useState<StatusResponse['leiturasPorPonto']>({});
   const [weather, setWeather] = useState<WeatherData | null>(null);
+  const [agora, setAgora] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -162,9 +164,12 @@ export default function HomePage() {
         setLeiturasPorPonto(data.leiturasPorPonto);
         setError(null);
       } catch {
-        if (ativo) setError('Consulta aos pontos indisponível. Os dados exibidos podem estar desatualizados.');
+        if (ativo) setError('Não foi possível atualizar as estações.');
       } finally {
-        if (ativo) setLoading(false);
+        if (ativo) {
+          setAgora(Date.now());
+          setLoading(false);
+        }
       }
     }
 
@@ -180,6 +185,7 @@ export default function HomePage() {
     }
 
     function atualizarPainel() {
+      setAgora(Date.now());
       void consultarStatus();
       void consultarTempo();
     }
@@ -220,26 +226,26 @@ export default function HomePage() {
   }
 
   const pontos = pontosList();
-  const statusBanner = pontos.find(p => p.status && STATUS[p.status])?.status;
+  const statusBanner = pontos.find(p => p.status === 'atencao' || p.status === 'vermelho')?.status;
+  const previsao = weather && leituraRecente(weather.observedAt, agora) ? weather : null;
 
   function renderBannerContent() {
     const key = statusBanner;
     const as = alertasList();
     const hot = pontos.filter(p => p.status === key);
     const names = listJoin(hot.map(p => p.bairro));
-    const head = key ? `${STATUS[key].label} em ${names}` : 'Situação dos pontos indisponível';
-    const latest = key !== 'normal' && as.find(a => hot.some(p => p.bairro === a.bairro) && NIVEL[a.nivel].status === key);
+    const head = key ? `${STATUS[key].label} em ${names}` : 'Monitoramento de Itajubá';
+    const latest = key && as.find(a => hot.some(p => p.bairro === a.bairro) && NIVEL[a.nivel].status === key);
     const detail = latest ? latest.descricao : 'Consulte os avisos e acompanhe os comunicados da Defesa Civil.';
-    const last = Math.max(0, ...pontos.map(p => Date.parse(p.ts || '') || 0));
     const ultimaLeitura = Object.values(leiturasPorPonto)
       .flatMap(({ chuva, nivel }) => [chuva, nivel])
-      .filter((leitura): leitura is MedicaoEstacao => leitura !== undefined)
+      .filter((leitura): leitura is MedicaoEstacao => !!leitura && leituraRecente(leitura.coletadoEm, agora))
       .sort((a, b) => b.coletadoEm.localeCompare(a.coletadoEm))[0];
         const msg = `Alerta Enchentes Itajubá · ${head}. ${detail} Em emergência, ligue 199 (Defesa Civil).`;
 
         return (
           <>
-            <p className="kicker">Status registrado dos pontos</p>
+            <p className="kicker">{key ? 'Aviso da equipe' : 'Estações meteorológicas'}</p>
             <h2>{head}</h2>
             <p>{detail}</p>
             <div className="row">
@@ -248,17 +254,15 @@ export default function HomePage() {
                 const ok = await copyText(msg);
                 alert(ok ? 'Mensagem copiada' : 'Não foi possível copiar');
               }}>Copiar mensagem</button>
-              {last > 0 && <time dateTime={new Date(last).toISOString()}>Última alteração dos pontos {when(new Date(last).toISOString())}</time>}
             </div>
             {ultimaLeitura && (
               <p>Última leitura de estação <time dateTime={ultimaLeitura.coletadoEm}>{when(ultimaLeitura.coletadoEm)}</time>
-                {ultimaLeitura.desatualizada && ' · desatualizada'}
               </p>
             )}
             {error && <p role="status">{error}</p>}
-            {weather && (
-              <p>Meteorologia · {weather.provider} · {medida.format(weather.rainMm)} mm de chuva estimada ·
-                probabilidade máxima nas próximas 6 h de {weather.next6hMaxProbability}%. {weather.disclaimer}
+            {previsao && (
+              <p>Meteorologia · {previsao.provider} · {medida.format(previsao.rainMm)} mm de chuva estimada ·
+                probabilidade máxima nas próximas 6 h de {previsao.next6hMaxProbability}%. {previsao.disclaimer}
               </p>
             )}
           </>
@@ -403,30 +407,36 @@ export default function HomePage() {
         </aside>
       </header>
 
-      <section id="banner" className="banner" data-s={statusBanner} aria-live="polite" aria-label="Situação agora">
+      <section id="banner" className="banner" data-s={statusBanner} aria-live="polite" aria-label="Monitoramento">
         {renderBannerContent()}
       </section>
 
       <section aria-labelledby="h-pontos">
         <h2 className="sec" id="h-pontos">Pontos de risco</h2>
+        <p className="sec-note">Quanto maior o volume de chuva exibido, mais intenso o azul do card.</p>
         <div id="pontos" className="grid">
           {pontos.map(p => {
-            const st = p.status && STATUS[p.status];
+            const aviso = p.status === 'atencao' || p.status === 'vermelho' ? STATUS[p.status] : null;
             const leitura = leiturasPorPonto[p.id];
+            const chuva = leitura?.chuva && leituraRecente(leitura.chuva.coletadoEm, agora) ? leitura.chuva : undefined;
+            const nivel = leitura?.nivel && leituraRecente(leitura.nivel.coletadoEm, agora) ? leitura.nivel : undefined;
+            const volume = chuva?.valor ?? previsao?.rainMm;
+            const cor = volume === undefined ? undefined : { '--chuva-fundo': `${Math.min(30, 6 + volume * 2)}%` } as CSSProperties;
             return (
-              <article key={p.id} className="ponto" data-s={p.status}>
+              <article key={p.id} className="ponto" data-chuva={volume === undefined ? undefined : ''} style={cor}>
                 <div className="body">
                   <p className="bairro">{p.bairro}</p>
                   <p className="local">{p.ponto || ''}</p>
-                  {st && <span className="pill">{st.label}</span>}
-                  {p.ts && <p className="stamp">Status em <time dateTime={p.ts}>{when(p.ts)}</time></p>}
-                  {leitura?.chuva && (
-                    <Medicao leitura={leitura.chuva} rotulo={leitura.chuva.fonte === 'CEMADEN' ? 'Chuva acumulada em 1 h' : 'Chuva na estação'} unidade="mm" />
+                  {aviso && <span className="pill" data-s={p.status}>Equipe · {aviso.label}</span>}
+                  {chuva ? <Medicao leitura={chuva} rotulo="Chuva medida em 1 h" unidade="mm" /> : previsao ? (
+                    <div className="leitura">
+                      <p>Chuva estimada no município <strong>{medida.format(previsao.rainMm)} mm</strong></p>
+                      <p className="stamp">{previsao.provider} · <time dateTime={previsao.observedAt}>{when(previsao.observedAt)}</time></p>
+                    </div>
+                  ) : (
+                    <p className="leitura stamp">Sem dados recentes de chuva.</p>
                   )}
-                  {leitura?.nivel ? <Medicao leitura={leitura.nivel} rotulo="Nível do rio na estação" unidade="cm" /> : (
-                    <p className="leitura stamp">Sem medição de nível para este ponto.</p>
-                  )}
-                  {!leitura?.chuva && <p className="stamp">Sem medição de chuva disponível.</p>}
+                  {nivel && <Medicao leitura={nivel} rotulo="Nível do rio na estação" unidade="cm" />}
                   {isAdmin && (
                     <label className="team-set" htmlFor={`set-${p.id}`}>
                       Alterar status (equipe)

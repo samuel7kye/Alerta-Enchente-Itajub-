@@ -11,7 +11,7 @@
     "postinstall": "prisma skills sync || exit 0"
   },
   "prisma": {
-    "seed": "ts-node --esm prisma/seed.ts"
+    "seed": "node prisma/init-local.cjs"
   },
   "dependencies": {
     "@neon/config": "^1.13.0",

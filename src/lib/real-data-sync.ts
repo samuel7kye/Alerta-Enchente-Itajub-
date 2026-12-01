@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { sincronizarEstacoes } from '@/lib/station-sync';
+import { leituraRecente } from '@/lib/freshness';
 
 const IBGE_ITAJUBA = '3132404';
 
@@ -70,8 +71,8 @@ export async function sincronizarTodasFontes() {
     sincronizarEstacoes(false),
     Promise.allSettled([sincronizarAvisosCemaden(), sincronizarAvisosInmet()]),
   ]);
-  const limite = Date.now() - 2 * 60 * 60 * 1000;
-  const recentes = estacoes.filter(e => e.coletadoEm && Date.parse(e.coletadoEm) > limite).length;
+  const agora = Date.now();
+  const recentes = estacoes.filter(e => e.coletadoEm && leituraRecente(e.coletadoEm, agora)).length;
   const avisosFalharam = cemaden.status === 'rejected' || inmet.status === 'rejected';
   const status = recentes === 0 ? 'no_recent_readings'
     : recentes < estacoes.length || avisosFalharam ? 'partial' : 'success';

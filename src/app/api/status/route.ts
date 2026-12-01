@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { buscarLeiturasDosPontos } from '@/lib/policia-civil';
+import { buscarLeiturasDosPontos } from '@/lib/station-readings';
 import { sincronizarEstacoes } from '@/lib/station-sync';
 
 export const dynamic = 'force-dynamic';
